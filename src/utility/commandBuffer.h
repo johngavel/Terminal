@@ -1,5 +1,5 @@
-#ifndef __TERMINAL_COMMAND_BUFFER
-#define __TERMINAL_COMMAND_BUFFER
+#ifndef GAVEL_TERMINAL_COMMAND_BUFFER_H
+#define GAVEL_TERMINAL_COMMAND_BUFFER_H
 
 #include "../features.h"
 
@@ -8,9 +8,8 @@ class CommandBuffer {
 public:
   CommandBuffer();
   void clearBuffer();
-  void setCommand(char* command);
+  void setCommand(const char* command);
   char* getCommand();
-  char* getBlank();
   unsigned long getCommandLength();
   bool addCharacter(char character);
   bool deleteCharacter();
@@ -19,11 +18,9 @@ public:
   unsigned long getIndex() { return cmdBufferIndex; };
 
 private:
-  char cmdBuffer[MAX_INPUT_LINE];
-  char blankLine[MAX_INPUT_LINE];
-  char tempLine[MAX_INPUT_LINE];
+  char cmdBuffer[GAVEL_TERMINAL_MAX_INPUT_LINE];
   unsigned long cmdBufferIndex = 0;
 };
 } // namespace TerminalUtility
 
-#endif
+#endif // GAVEL_TERMINAL_COMMAND_BUFFER_H

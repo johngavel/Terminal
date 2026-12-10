@@ -8,8 +8,7 @@
 [![Spell Check](https://github.com/johngavel/Terminal/actions/workflows/spell-check.yml/badge.svg)](https://github.com/johngavel/Terminal/actions/workflows/spell-check.yml)
 
 [![GitHub release](https://img.shields.io/github/release/johngavel/Terminal.svg?maxAge=3600)](https://github.com/johngavel/Terminal/releases)
-
-# Terminal v. 1.0.14
+# Terminal v. 1.0.15
 Terminal for Serial Ports, Telnet, and other Streams. Processing, Parsing, Executing, and Output Control for Terminals. Provides the ability to easily add commands to Terminals, Execute commands, and Parse and Tokenize the Input. 
 
 The Terminal handles left/right arrows for editing, up/down arrows for history, and tab for auto-complete.
@@ -24,6 +23,24 @@ If you have any ideas, suggestions, or problems; please let me know in the Discu
 
 Written by John J. Gavel
 ## Release
+* 1.0.15 - Reliability, Responsiveness, API, and CI Upgrades
+  * Input & Responsiveness
+    * Bounded input drain in `Terminal::loop()` (`GAVEL_TERMINAL_LOOP_BUDGET`) and removed `delay(10)` from examples and `client.flush()` from `TelnetTerminal`.
+    * Added fast-path character echo and end-of-line `"\b \b"` backspace handling in `readline()`, BEL (`'\a'`) feedback on a full 79-character input line, and single-sequence `\x1B[2K\r` / `\x1B[<n>D` line redraws.
+    * Added SS3 (`ESC O`) arrow sequence support alongside CSI (`ESC [`), and fixed incomplete `ESC` sequences so they no longer delete the previous character.
+  * Memory, Lifetime & String Optimization
+    * Added `const String&`, `const char*`, and `F()`/`__FlashStringHelper*` overloads on `OutputInterface`, `Terminal`, and `Debug`, cached the formatted prompt, and switched single-character output to `write()`.
+    * Removed `static` non-reentrant state from `hexdump()` and replaced `new`-allocated `lastBuffer` with value ownership, virtual destructor on `OutputInterface`, and deleted copy operations on `Terminal`.
+    * Eliminated `void*` function-pointer casts in `TerminalCommand` and `bannerFunction`, removed `static_cast<Terminal*>` downcasts in `stdtermcmd.cpp`, and guarded `lastCmd()` against empty history.
+    * Fixed one-byte overflow in `CommandBuffer::addCharacter()` and `Queue` zero-capacity edge cases.
+  * Parsing, Commands & Privacy
+    * Added structured in-place parameter parsing (`readParameter()` and `parseArguments()`) supporting quotes, backslash escapes, empty quoted strings `""`, and whitespace-only line rejection.
+    * Added bounds checks, distinct `AddCmdStatus` error codes (`CMD_ERR_INVALID`, `CMD_ERR_DUPLICATE`, `CMD_ERR_FULL`), `removeCmd()`, `updateCmd()`, and `recordHistory` / `setRecordHistory()` to exclude sensitive commands from history.
+    * Updated `Debug::LockGuard` to use `critical_section_t` on RP2040/RP2350 and `SREG` save/restore on AVR.
+    * Prefixed public macros/guards (`GAVEL_TERMINAL_*`), replaced `TERM_CMD` with `defaultTerminalCommand()` (keeping compatibility alias), and added `setPrompt(const char*) = delete`.
+  * Feature Guards, Examples, Tests & CI
+    * Fixed `stty` color guards, `bannerCommand()` feature guards, and `getLastBuffer()` history guards; added `-DTERMINAL_NO_*` switches in `features.h`.
+    * Updated examples (`setPromptString()` and feature guards), updated `README.md`, added host unit tests in `test/terminal_test.cpp`, and expanded `.github/workflows/build.yml` with a feature matrix and ASan/UBSan test job.
 * 1.0.14 - Updated Version Numbers
   * latchdevel - pull requests
     * Merge pull request #22 from latchdevel - Resolve PicoOTA static assertion build failure
@@ -116,7 +133,6 @@ void setup() {
 void loop() {
   // Process the terminal
   terminal.loop();
-  delay(10);
 }
 ```
 Serial Port Output
@@ -141,7 +157,8 @@ The Terminal library provides 2 classes. A Terminal Class for Processing, Parsin
 ### Setup
 * Terminal - Constructor, this is initialized with a pointer to a Stream. Some common Stream classes are Serial, Serial1, EthernetClient, WiFiClient, and File.
 * setup - Initialize the Terminal Classes, call this in the setup function of the Arduino code.
-* setPrompt - Sets the prompt in the Terminal that will be displayed to the user
+* setPrompt - Enable or disable displaying the prompt (`true` / `false`).
+* setPromptString - Sets the prompt text displayed to the user (e.g. `terminal.setPromptString("app://>")`).
 * setBannerFunction - The banner can be displayed and show whatever information you desire.
 ### Execution
 * loop - call this function in the loop function of the Arduino.
@@ -172,17 +189,20 @@ The Terminal library provides 2 classes. A Terminal Class for Processing, Parsin
 * clearHistory - Clears the command history from the terminal
 ### Terminal Input
 Since the Terminal Class is processing and parsing all of the Inputs, these functions are only supposed to be called from within a called command.
-* readParamter - Returns the parameter for the command that was typed in. Return NULL if no parameter was typed in. It is up to the user to convert the String parameter to a type for error checking.
-* invalidParamter - This is an error condition as determined by the command. This function is called to indicate that command was malformed.
+* readParameter - Returns the next parameter token for the command (supports double/single quotes, backslash escapes, and empty quoted strings `""`). Returns `nullptr` when no more parameters remain.
+* parseArguments - Parses remaining parameters into an `argv[]` array up to `maxArgs` entries.
+* invalidParameter - Indicates that the command parameters were malformed.
 
 ## TerminalCommand Class
-This is the class that stores and manages the commands that you have created. This class is a Singleton and only one will exist in the system.
-This class is accessed with the TERM_CMD macro.
-TERM_CMD->addCmd(String command, String parameterDesc, String description, void function(OutputInterface*));
-* command - This is a string the user will type in to run your command. Such as "dir" or "copy".
-* paramterDesc - This is a string for the Help or Invalid Parameter, it should describe any parameters that your command has. Such as "filename" or "on/off".
-* description - This is a string for the Help, it should be a short blurb about your command. Such as "Directory Listing" or "Turns on or off GPIO Pin 1".
-* function - This is the function that will be called by the Terminal Class to run your command.
+`TerminalCommand` stores and manages registered commands. You can instantiate separate `TerminalCommand` tables per `Terminal` or share the default global table via `defaultTerminalCommand()` (also accessible as `TERM_CMD`).
+`terminal.addCmd(command, parameterDesc, description, function, recordHistory = true)`
+* command - Command name typed by the user (such as `"dir"` or `"copy"`).
+* parameterDesc - Parameter summary shown in Help or on invalid parameters.
+* description - Short description shown in Help.
+* function - Handler callback (`void fn(OutputInterface&)` or `void fn(OutputInterface*)`).
+* recordHistory - Optional boolean (default `true`). Set to `false` for sensitive commands (e.g., login/passwords) so raw input lines are not saved in command history. Note: history retains raw command text for recorded commands and is not suitable for secrets unless `recordHistory` is disabled.
+
+Returns `>= 0` (slot index) on success, `CMD_ERR_INVALID` (`-1`), `CMD_ERR_DUPLICATE` (`-2`), or `CMD_ERR_FULL` (`-3`). Commands can also be updated (`updateCmd`), removed (`removeCmd`), or marked non-recordable (`setRecordHistory`).
 
 ## Standard Commands
 Two commands are already available to the you. A "help"/"?" and "history" commands. These can be added to your code by calling:
@@ -213,7 +233,7 @@ void readPin3(OutputInterface* terminal) {
 }
 ```
 > [!NOTE]
-> You should prompt the user when you are done processing the commands. Some commands might kick off something, like connect to Wifi. So your prompt would be later in a different section of code.
+> Custom command handlers are responsible for calling `terminal->prompt()` (or `terminal.prompt()`) when they finish producing output. Some commands might start an asynchronous operation and call `prompt()` later.
 
 In the setup section where you are setting up your Terminal you would add this command to the Terminal Command class.
 ```

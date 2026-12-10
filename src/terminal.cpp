@@ -13,17 +13,17 @@
 namespace TerminalLibrary {
 #ifdef TERMINAL_BANNER
 void Terminal::banner() {
-  if (bannerFunction == nullptr) {
+  if (bannerFunctionPtr != nullptr) {
+    bannerFunctionPtr(this);
+  } else if (bannerFunctionRef != nullptr) {
+    bannerFunctionRef(*this);
+  } else {
     println();
 #ifdef TERMINAL_LOGGING
     println(PROMPT, "Arduino Program");
 #else
     println("Arduino Program");
 #endif
-  } else {
-    void* anonPtr = (void*) bannerFunction;
-    void (*bannerFunctionRef)(OutputInterface&) = (void (*)(OutputInterface&)) anonPtr;
-    bannerFunctionRef(*this);
   }
 }
 #endif
@@ -31,40 +31,81 @@ void Terminal::banner() {
 void Terminal::prompt() {
   if (useprompt)
 #ifdef TERMINAL_LOGGING
-    print(PROMPT, promptString + " ");
+    print(PROMPT, cachedPrompt);
 #else
-    print(promptString + " ");
+    print(cachedPrompt);
 #endif
 }
 
-void Terminal::__print(String line) {
+void Terminal::__print(const String& line) {
   if (outputStream == nullptr) return;
   outputStream->print(line);
 }
 
-void Terminal::__print(char character) {
-  __print(String(character));
+void Terminal::__print(const char* line) {
+  if (outputStream == nullptr || line == nullptr) return;
+  outputStream->print(line);
 }
 
-void Terminal::__println(String line) {
+void Terminal::__print(const __FlashStringHelper* line) {
+  if (outputStream == nullptr || line == nullptr) return;
+  outputStream->print(line);
+}
+
+void Terminal::__print(char character) {
+  if (outputStream == nullptr) return;
+  outputStream->write(static_cast<uint8_t>(character));
+}
+
+void Terminal::__println(const String& line) {
   if (outputStream == nullptr) return;
   outputStream->println(line);
 }
 
+void Terminal::__println(const char* line) {
+  if (outputStream == nullptr) return;
+  if (line == nullptr) {
+    outputStream->println();
+  } else {
+    outputStream->println(line);
+  }
+}
+
+void Terminal::__println(const __FlashStringHelper* line) {
+  if (outputStream == nullptr) return;
+  if (line == nullptr) {
+    outputStream->println();
+  } else {
+    outputStream->println(line);
+  }
+}
+
 void Terminal::__println(char character) {
-  __println(String(character));
+  if (outputStream == nullptr) return;
+  outputStream->write(static_cast<uint8_t>(character));
+  outputStream->println();
 }
 
 #ifdef TERMINAL_COLORS
 void Terminal::printColor(COLOR color) {
   if (usecolor) {
-    char colorString[32];
-    sprintf(colorString, "\033[%dm", color);
+    char colorString[16];
+    snprintf(colorString, sizeof(colorString), "\033[%dm", color);
     __print(colorString);
   }
 }
 
-void Terminal::print(COLOR color, String line) {
+void Terminal::print(COLOR color, const String& line) {
+  print(color, line.c_str());
+}
+
+void Terminal::print(COLOR color, const char* line) {
+  printColor(color);
+  __print(line);
+  printColor(Normal);
+}
+
+void Terminal::print(COLOR color, const __FlashStringHelper* line) {
   printColor(color);
   __print(line);
   printColor(Normal);
@@ -109,24 +150,47 @@ void Terminal::printHeader(PRINT_TYPES type) {
   }
 }
 
-void Terminal::print(PRINT_TYPES type, String line) {
-  printColor(Normal);
+static void selectLogColor(COLOR& out, PRINT_TYPES type) {
   switch (type) {
-  case TRACE: printColor(Cyan); break;
-  case PROMPT: printColor(Green); break;
-  case ERROR: printColor(Red); break;
-  case PASSED: printColor(Green); break;
-  case FAILED: printColor(Red); break;
-  case WARNING: printColor(Magenta); break;
-  case HELP: printColor(Yellow); break;
+  case TRACE: out = Cyan; break;
+  case PROMPT: out = Green; break;
+  case ERROR: out = Red; break;
+  case PASSED: out = Green; break;
+  case FAILED: out = Red; break;
+  case WARNING: out = Magenta; break;
+  case HELP: out = Yellow; break;
   case INFO:
-  default: break;
+  default: out = Normal; break;
   }
+}
+
+void Terminal::print(PRINT_TYPES type, const String& line) {
+  print(type, line.c_str());
+}
+
+void Terminal::print(PRINT_TYPES type, const char* line) {
+  COLOR color = Normal;
+  selectLogColor(color, type);
+  printColor(Normal);
+  if (color != Normal) printColor(color);
   __print(line);
   printColor(Normal);
 }
 
-void Terminal::print(PRINT_TYPES type, String line, String line2) {
+void Terminal::print(PRINT_TYPES type, const __FlashStringHelper* line) {
+  COLOR color = Normal;
+  selectLogColor(color, type);
+  printColor(Normal);
+  if (color != Normal) printColor(color);
+  __print(line);
+  printColor(Normal);
+}
+
+void Terminal::print(PRINT_TYPES type, const String& line, const String& line2) {
+  print(type, line.c_str(), line2.c_str());
+}
+
+void Terminal::print(PRINT_TYPES type, const char* line, const char* line2) {
   printColor(Normal);
   switch (type) {
   case HELP:
@@ -142,17 +206,32 @@ void Terminal::print(PRINT_TYPES type, String line, String line2) {
 #endif
 
 void Terminal::println() {
-  __println(String(""));
+  if (outputStream == nullptr) return;
+  outputStream->println();
 }
 
 #ifdef TERMINAL_LOGGING
-void Terminal::println(PRINT_TYPES type, String line) {
+void Terminal::println(PRINT_TYPES type, const String& line) {
+  println(type, line.c_str());
+}
+
+void Terminal::println(PRINT_TYPES type, const char* line) {
   printHeader(type);
   print(type, line);
   println();
 }
 
-void Terminal::println(PRINT_TYPES type, String line, String line2) {
+void Terminal::println(PRINT_TYPES type, const __FlashStringHelper* line) {
+  printHeader(type);
+  print(type, line);
+  println();
+}
+
+void Terminal::println(PRINT_TYPES type, const String& line, const String& line2) {
+  println(type, line.c_str(), line2.c_str());
+}
+
+void Terminal::println(PRINT_TYPES type, const char* line, const char* line2) {
   printHeader(type);
   print(type, line, line2);
   println();
@@ -160,108 +239,168 @@ void Terminal::println(PRINT_TYPES type, String line, String line2) {
 #endif
 
 #ifdef TERMINAL_HEX_STRING
-static String hexByteString(unsigned char value) {
-  String string = "";
-  if (value < 16) string += "0";
-  string += String(value, HEX);
-  return string;
-}
-
-static const char* printBuffer(unsigned char* buffer, unsigned long length) {
-  static unsigned char* pBuffer;
-  static unsigned long bufferIndex;
-  static unsigned long bufferLength;
-  static String string;
-  string = "";
-  unsigned long loop;
-  if (buffer != nullptr) {
-    pBuffer = buffer;
-    bufferIndex = 0;
-    bufferLength = length;
-  }
-  if (bufferIndex >= bufferLength) return nullptr;
-  string += hexByteString(bufferIndex >> 24 & 0xFF);
-  string += hexByteString(bufferIndex >> 16 & 0xFF);
-  string += hexByteString(bufferIndex >> 8 & 0xFF);
-  string += hexByteString(bufferIndex & 0xFF);
-  string += ": ";
-  unsigned long remaining = bufferLength - bufferIndex;
-  loop = (remaining < 16) ? remaining : 16;
-  loop += bufferIndex;
-  for (; bufferIndex < loop; bufferIndex++) { string += hexByteString(pBuffer[bufferIndex]) + " "; }
-  return string.c_str();
-}
-
 void Terminal::hexdump(unsigned char* buffer, unsigned long length) {
-  char* string = (char*) printBuffer(buffer, length);
-  while (string != nullptr) {
+  if (buffer == nullptr || length == 0) return;
+
+  char line[80];
+  for (unsigned long offset = 0; offset < length; offset += 16) {
+    int pos = snprintf(line, sizeof(line), "%08lX: ", offset);
+    if (pos < 0) break;
+    unsigned long rowEnd = offset + 16;
+    if (rowEnd > length) rowEnd = length;
+    for (unsigned long i = offset; i < rowEnd && pos + 3 < (int) sizeof(line); ++i) {
+      int n = snprintf(&line[pos], sizeof(line) - (size_t) pos, "%02X ", buffer[i]);
+      if (n < 0) break;
+      pos += n;
+    }
 #ifdef TERMINAL_LOGGING
-    println(TRACE, String(string));
+    println(TRACE, line);
 #else
-    println(String(string));
+    println(line);
 #endif
-    string = (char*) printBuffer(nullptr, 0);
   }
 }
 #endif
 
 void Terminal::loop() {
-  ReadLineReturn ret;
-  ret = readline();
+  if (inputStream == nullptr) return;
 
-  if (ret == ERROR_NO_CMD_FOUND) {
-    println();
-#ifdef TERMINAL_LOGGING
-    char line[80];
-    memset(line, 0, sizeof(line));
-    strncpy(line, "Unrecognized command: ", sizeof(line));
+  for (unsigned int count = 0; count < GAVEL_TERMINAL_LOOP_BUDGET && inputStream->available() > 0; ++count) {
+    ReadLineReturn ret = readline();
+
+    if (ret == ERROR_NO_CMD_FOUND) {
+      println();
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-    strncat(line, lastCmd(), (sizeof(line) - strlen(line)));
-#endif
-    println(ERROR, line);
-    println(INFO, "Enter \'?\' or \'help\' for a list of commands.");
+      const char* cmd = lastCmdRecorded ? lastCmd() : nullptr;
 #else
-    print("Unrecognized command: ");
-#ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-    println(lastCmd());
+      const char* cmd = nullptr;
 #endif
-    println("Enter \'?\' or \'help\' for a list of commands.");
+#ifdef TERMINAL_LOGGING
+      char line[80];
+      memset(line, 0, sizeof(line));
+      strncpy(line, "Unrecognized command: ", sizeof(line) - 1);
+      if (cmd != nullptr) { strncat(line, cmd, sizeof(line) - strlen(line) - 1); }
+      println(ERROR, line);
+      println(INFO, "Enter \'?\' or \'help\' for a list of commands.");
+#else
+      print("Unrecognized command: ");
+      if (cmd != nullptr) {
+        println(cmd);
+      } else {
+        println();
+      }
+      println("Enter \'?\' or \'help\' for a list of commands.");
 #endif
-    prompt();
+      prompt();
+    }
+
+    if (ret == HELP_FUNCTION_CALLED) { break; }
   }
 }
 
-void Terminal::setTokenizer(String token) {
-  memset(tokenizer, 0, MAX_INPUT_LINE);
-  strncpy(tokenizer, token.c_str(), MAX_INPUT_LINE - 1);
+void Terminal::setTokenizer(const String& token) {
+  setTokenizer(token.c_str());
+}
+
+void Terminal::setTokenizer(const char* token) {
+  memset(tokenizer, 0, GAVEL_TERMINAL_MAX_INPUT_LINE);
+  if (token != nullptr) { strncpy(tokenizer, token, GAVEL_TERMINAL_MAX_INPUT_LINE - 1); }
+}
+
+char* Terminal::parseNextToken(char*& cursor, const char* delimiters) {
+  if (cursor == nullptr || delimiters == nullptr) return nullptr;
+
+  while (*cursor != '\0' && strchr(delimiters, *cursor) != nullptr) { ++cursor; }
+  if (*cursor == '\0') { return nullptr; }
+
+  char* tokenStart = cursor;
+  char* dst = cursor;
+  const char* src = cursor;
+  char quote = '\0';
+
+  while (*src != '\0') {
+    char c = *src;
+    if (quote != '\0') {
+      if (c == '\\' && (src[1] == quote || src[1] == '\\')) {
+        ++src;
+        *dst++ = *src++;
+      } else if (c == quote) {
+        quote = '\0';
+        ++src;
+      } else {
+        *dst++ = *src++;
+      }
+    } else {
+      if (c == '\'' || c == '"') {
+        quote = c;
+        ++src;
+      } else if (c == '\\' && src[1] != '\0') {
+        ++src;
+        *dst++ = *src++;
+      } else if (strchr(delimiters, c) != nullptr) {
+        break;
+      } else {
+        *dst++ = *src++;
+      }
+    }
+  }
+
+  bool atEnd = (*src == '\0');
+  *dst = '\0';
+  cursor = atEnd ? const_cast<char*>(src) : const_cast<char*>(src + 1);
+  return tokenStart;
 }
 
 char* Terminal::readParameter() {
-  return strtok_r(NULL, tokenizer, &parameterParseSave);
+  return parseNextToken(parameterParseSave, tokenizer);
+}
+
+int Terminal::parseArguments(char* argv[], int maxArgs) {
+  if (argv == nullptr || maxArgs <= 0) return 0;
+  int argc = 0;
+  while (argc < maxArgs) {
+    char* arg = readParameter();
+    if (arg == nullptr) break;
+    argv[argc++] = arg;
+  }
+  return argc;
 }
 
 void Terminal::invalidParameter() {
   println();
 #ifdef TERMINAL_LOGGING
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-  if (terminalCommandPtr)
-    println(ERROR, "Unrecognized parameter: " + terminalCommandPtr->getParameter(lastCmdIndex) + ": ");
-  else
+  if (terminalCommandPtr && lastCmdIndex >= 0)
+    println(ERROR, "Unrecognized parameter: ", terminalCommandPtr->getParameter(lastCmdIndex));
+  else if (!terminalCommandPtr)
     println(ERROR, "No Command Processor.");
-  println(WARNING, "Command: " + String(lastCmd()));
+  else
+    println(ERROR, "Unrecognized parameter.");
+  if (lastCmdRecorded) {
+    const char* cmd = lastCmd();
+    if (cmd != nullptr) println(WARNING, "Command: ", cmd);
+  }
+#else
+  println(ERROR, "Unrecognized parameter.");
 #endif
   println(INFO, "Enter \'?\' or \'help\' for a list of commands.");
 #else
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-  if (terminalCommandPtr)
-    println("Unrecognized parameter: " + terminalCommandPtr->getParameter(lastCmdIndex) + ": ");
-  else
-#ifdef TERMINAL_LOGGING
-    println(ERROR, "No Command Processor.");
-#else
+  if (terminalCommandPtr && lastCmdIndex >= 0) {
+    print("Unrecognized parameter: ");
+    println(terminalCommandPtr->getParameter(lastCmdIndex));
+  } else if (!terminalCommandPtr) {
     println("No Command Processor.");
-#endif
-  println("Command: " + String(lastCmd()));
+  } else {
+    println("Unrecognized parameter.");
+  }
+  if (lastCmdRecorded) {
+    const char* cmd = lastCmd();
+    if (cmd != nullptr) {
+      print("Command: ");
+      println(cmd);
+    }
+  }
 #else
   println("Unrecognized parameter");
 #endif
@@ -270,10 +409,11 @@ void Terminal::invalidParameter() {
 }
 
 void Terminal::configure(OutputInterface* terminal) {
+  if (terminal == nullptr) return;
   setEcho(terminal->getEcho());
   setPrompt(terminal->getPrompt());
   setPromptString(terminal->getPromptString());
-  setTokenizer(String(terminal->getTokenizer()));
+  setTokenizer(terminal->getTokenizer());
 #ifdef TERMINAL_COLORS
   setColor(terminal->getColor());
 #endif
@@ -284,34 +424,42 @@ void Terminal::configure(OutputInterface* terminal) {
 
 void Terminal::setup() {
   cmdBuffer.clearBuffer();
-  memset(parameterParsing, 0, MAX_INPUT_LINE);
+  memset(parameterParsing, 0, GAVEL_TERMINAL_MAX_INPUT_LINE);
+  parameterParseSave = nullptr;
 }
 
 ReadLineReturn Terminal::callFunction() {
   ReadLineReturn functionCalled = NO_PROCESSING;
   if (cmdBuffer.getCommandLength() > 0) {
-    char* cmdName;
+    memset(parameterParsing, 0, GAVEL_TERMINAL_MAX_INPUT_LINE);
+    memcpy(parameterParsing, cmdBuffer.getCommand(), GAVEL_TERMINAL_MAX_INPUT_LINE);
+    parameterParseSave = parameterParsing;
+
+    char* cmdName = parseNextToken(parameterParseSave, tokenizer);
+    if (cmdName == nullptr || *cmdName == '\0') {
+      cmdBuffer.clearBuffer();
+      prompt();
+      return EMPTY_STRING;
+    }
+
     functionCalled = ERROR_NO_CMD_FOUND;
+    int cmdIndex = terminalCommandPtr ? terminalCommandPtr->findCmd(cmdName) : -1;
+
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-    if (lastBuffer->size() >= HISTORY_BUFFER) { lastBuffer->pop(); }
-    lastBuffer->push(cmdBuffer.getCommand());
-    historyIndex = lastBuffer->size();
+    bool shouldRecord = (cmdIndex == -1) ? true : terminalCommandPtr->shouldRecordHistory(cmdIndex);
+    lastCmdIndex = cmdIndex;
+    lastCmdRecorded = shouldRecord;
+    if (shouldRecord) {
+      if (lastBuffer.full()) { lastBuffer.pop(); }
+      lastBuffer.push(cmdBuffer.getCommand());
+      historyIndex = lastBuffer.size();
+    }
 #endif
-    memset(parameterParsing, 0, MAX_INPUT_LINE);
-    memcpy(parameterParsing, cmdBuffer.getCommand(), MAX_INPUT_LINE);
+
     cmdBuffer.clearBuffer();
-    cmdName = strtok_r(parameterParsing, tokenizer, &parameterParseSave);
-    if (terminalCommandPtr) {
-      int cmdIndex = terminalCommandPtr->findCmd(String(cmdName));
-      if (cmdIndex != -1) {
-#ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-        lastCmdIndex = cmdIndex;
-#endif
-        functionCalled = HELP_FUNCTION_CALLED;
-        terminalCommandPtr->callFunction(cmdIndex, this);
-      }
-    } else {
-      functionCalled = ERROR_NO_CMD_FOUND;
+    if (terminalCommandPtr && cmdIndex != -1) {
+      functionCalled = HELP_FUNCTION_CALLED;
+      terminalCommandPtr->callFunction(cmdIndex, this);
     }
   } else {
     functionCalled = EMPTY_STRING;
@@ -349,45 +497,55 @@ ReadLineReturn Terminal::readline() {
     if (echo) tab();
 #endif
   } else if (isPrintable(c)) {
-    if (cmdBuffer.addCharacter(c) && echo) { printCommandLine(); }
+    bool wasAtEnd = (cmdBuffer.getIndex() == cmdBuffer.getCommandLength());
+    if (cmdBuffer.addCharacter(c)) {
+      if (echo) {
+        if (wasAtEnd) {
+          __print(c);
+        } else {
+          printCommandLine();
+        }
+      }
+    } else if (echo) {
+      __print('\a');
+    }
   } else if (c == CR_CHAR || (c == NL_CHAR && cmdBuffer.getCommandLength() > 0)) {
     if (echo) println();
     return callFunction();
   } else if (c == DEL_CHAR || c == BS_CHAR) {
-    cmdBuffer.deleteCharacter();
-    if (echo) printCommandLine();
-  } else if (c == ESC_CHAR && echo) {
-    // Wait for the next two bytes of the escape sequence
-    if (!readCharAvailable(2, 12)) { // We didn't get the rest of the Escape char sequence
-      cmdBuffer.deleteCharacter();
-      return NO_PROCESSING;
+    bool wasAtEnd = (cmdBuffer.getIndex() == cmdBuffer.getCommandLength());
+    if (cmdBuffer.deleteCharacter() && echo) {
+      if (wasAtEnd) {
+        __print("\b \b");
+      } else {
+        printCommandLine();
+      }
     }
+  } else if (c == ESC_CHAR && echo) {
+    // Wait for the next two bytes of a CSI (ESC [ X) or SS3 (ESC O X) escape sequence.
+    // Do not mutate cmdBuffer if the sequence is incomplete.
+    if (!readCharAvailable(2, 12)) { return NO_PROCESSING; }
     inputStream->readBytes(&readChar[1], 2);
 
+    bool isArrowPrefix = (readChar[1] == '[' || readChar[1] == 'O');
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-    if (readChar[1] == VT100_UP_ARROW[1] && readChar[2] == VT100_UP_ARROW[2]) {
+    if (isArrowPrefix && readChar[2] == VT100_UP_ARROW[2]) {
       upArrow();
-    } else if (readChar[1] == VT100_DOWN_ARROW[1] && readChar[2] == VT100_DOWN_ARROW[2]) {
+    } else if (isArrowPrefix && readChar[2] == VT100_DOWN_ARROW[2]) {
       downArrow();
 #else
     if (0) {
 #endif
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_EDITING
-    } else if (readChar[1] == VT100_RIGHT_ARROW[1] && readChar[2] == VT100_RIGHT_ARROW[2]) {
+    } else if (isArrowPrefix && readChar[2] == VT100_RIGHT_ARROW[2]) {
       rightArrow();
-    } else if (readChar[1] == VT100_LEFT_ARROW[1] && readChar[2] == VT100_LEFT_ARROW[2]) {
+    } else if (isArrowPrefix && readChar[2] == VT100_LEFT_ARROW[2]) {
       leftArrow();
 #else
     } else if (0) {
 #endif
     } else {
-      // Optional: handle unknown escape sequences here
-      // __print("ESC " + String(readChar[1]) + String(readChar[2]));
-      // while (inputStream->available()) {
-      //   inputStream->readBytes(&readChar[0], 1);
-      //   __print(String(readChar[0]));
-      // }
-      // println();
+      // Unknown escape sequence: leave command buffer intact.
     }
   }
 
@@ -395,17 +553,18 @@ ReadLineReturn Terminal::readline() {
 }
 
 void Terminal::setContext(unsigned int i, void* ptr) {
-  if (i >= MAX_CONTEXT) return;
+  if (i >= GAVEL_TERMINAL_MAX_CONTEXT) return;
   contextArray[i] = ptr;
 };
 void* Terminal::getContext(unsigned int i) {
-  if (i >= MAX_CONTEXT) return nullptr;
+  if (i >= GAVEL_TERMINAL_MAX_CONTEXT) return nullptr;
   return contextArray[i];
 };
 
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
-char* Terminal::lastCmd() {
-  return (char*) lastBuffer->get(lastBuffer->size() - 1);
+const char* Terminal::lastCmd() {
+  if (lastBuffer.empty()) return nullptr;
+  return static_cast<const char*>(lastBuffer.get(lastBuffer.size() - 1));
 }
 #endif
 
@@ -428,8 +587,10 @@ void Terminal::clearScreen() {
 
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
 void Terminal::clearHistory() {
-  lastBuffer->clear();
+  lastBuffer.clear();
   historyIndex = 0;
+  lastCmdIndex = -1;
+  lastCmdRecorded = false;
 }
 #endif
 

@@ -1,55 +1,83 @@
 /*
-  termcmd.h - Terminal Commands - Provides a Singular Class that holds
-  all of the commands to be executed by any terminal.
+  termcmd.h - Terminal Commands - Provides a Command Table Class that holds
+  commands to be executed by a terminal.
   Copyright (c) 2025 John J. Gavel.  All right reserved.
 */
 
-#ifndef __TERMINAL_COMMAND
-#define __TERMINAL_COMMAND
+#ifndef GAVEL_TERMINAL_COMMAND_H
+#define GAVEL_TERMINAL_COMMAND_H
 
 #include "features.h"
 #include "output_interface.h"
 
 #include <Arduino.h>
+#include <stdint.h>
 #ifndef ARDUINO_ARCH_AVR
 #include <functional>
 #endif
 
-#define TERM_CMD terminalCommand_Ptr
-
 namespace TerminalLibrary {
+
+enum AddCmdStatus { CMD_ERR_INVALID = -1, CMD_ERR_DUPLICATE = -2, CMD_ERR_FULL = -3 };
+
 class CmdItem {
 public:
+  enum class CallbackType : uint8_t { NONE, PTR, REF, STD_FUNC };
+
   String command;
   String description;
   String parameter;
-  void* function;
+  CallbackType callbackType = CallbackType::NONE;
+  void (*functionPtr)(OutputInterface*) = nullptr;
+  void (*functionRef)(OutputInterface&) = nullptr;
 #ifndef ARDUINO_ARCH_AVR
   std::function<void(OutputInterface*)> handler;
 #endif
+  bool recordHistory = true;
 };
 
 class TerminalCommand {
 public:
   TerminalCommand();
-  int addCmd(String command, String parameterDesc, String description, void function(OutputInterface*));
-  int addCmd(String command, String parameterDesc, String description, void (*function)(OutputInterface&));
+  int addCmd(const String& command, const String& parameterDesc, const String& description,
+             void function(OutputInterface*), bool recordHistory = true);
+  int addCmd(const String& command, const String& parameterDesc, const String& description,
+             void (*function)(OutputInterface&), bool recordHistory = true);
 #ifndef ARDUINO_ARCH_AVR
-  int addCmd(String command, String parameterDesc, String description, std::function<void(OutputInterface*)> handler);
-  int addCmd(String command, String parameterDesc, String description, std::function<void(OutputInterface&)> handler);
+  int addCmd(const String& command, const String& parameterDesc, const String& description,
+             std::function<void(OutputInterface*)> handler, bool recordHistory = true);
+  int addCmd(const String& command, const String& parameterDesc, const String& description,
+             std::function<void(OutputInterface&)> handler, bool recordHistory = true);
 #endif
-  int getCmdCount() { return countCmd; };
-  int findCmd(String command);
-  String getCmd(int index);
-  String getParameter(int index);
-  String getDescription(int index);
+  bool removeCmd(const char* command);
+  bool removeCmd(const String& command);
+  int updateCmd(const String& command, const String& parameterDesc, const String& description,
+                void function(OutputInterface*), bool recordHistory = true);
+  int updateCmd(const String& command, const String& parameterDesc, const String& description,
+                void (*function)(OutputInterface&), bool recordHistory = true);
+  bool setRecordHistory(const char* command, bool record);
+  bool shouldRecordHistory(int index) const;
+
+  int getCmdCount() const { return countCmd; };
+  int findCmd(const String& command) const;
+  int findCmd(const char* command) const;
+  String getCmd(int index) const;
+  String getParameter(int index) const;
+  String getDescription(int index) const;
   void callFunction(int index, OutputInterface* terminal);
 
 private:
-  CmdItem list[MAX_TERM_CMD];
+  CmdItem list[GAVEL_TERMINAL_MAX_CMD];
   int countCmd;
 };
+
+TerminalCommand* defaultTerminalCommand();
 } // namespace TerminalLibrary
 
 extern TerminalLibrary::TerminalCommand* terminalCommand_Ptr;
+
+#ifndef TERM_CMD
+#define TERM_CMD (::TerminalLibrary::defaultTerminalCommand())
 #endif
+
+#endif // GAVEL_TERMINAL_COMMAND_H

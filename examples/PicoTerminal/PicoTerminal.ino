@@ -12,16 +12,24 @@ Terminal terminal(&Serial1);
 // Functions must be in the form of:
 // void functionName(OutputInterface* terminal)
 
-// Reboot the Adruino from the Terminal
+// Reboot the Arduino from the Terminal
 void reboot(OutputInterface& terminal) {
+#ifdef TERMINAL_LOGGING
   terminal.println(WARNING, "Pico Rebooting.....");
+#else
+  terminal.println("Pico Rebooting.....");
+#endif
   delay(100);
   rp2040.reboot();
 }
 
 // Reboots the Pico into Upload Code Mode
 void uploadPico(OutputInterface& terminal) {
+#ifdef TERMINAL_LOGGING
   terminal.println(WARNING, "Rebooting in USB Mode....");
+#else
+  terminal.println("Rebooting in USB Mode....");
+#endif
   delay(100);
   rp2040.rebootToBootloader();
 }
@@ -29,30 +37,42 @@ void uploadPico(OutputInterface& terminal) {
 // Slow Count - Example Command added to the Terminal, Slowing count up from the parameter given in the command
 void slowCount(OutputInterface& terminal) {
   bool passed = false;
-  String value = terminal.readParameter(); // Read the Parameter from the command line
-  if (value != NULL) {
-    int count = value.toInt();
+  char* rawValue = terminal.readParameter(); // Read the Parameter from the command line
+  if (rawValue != nullptr) {
+    int count = String(rawValue).toInt();
     if ((count > 0) && (count <= 60)) {
       passed = true;
       for (int i = 0; i < count; i++) {
-        terminal.print(INFO, String(i + 1) + " "); // Output to the terminal
+#ifdef TERMINAL_LOGGING
+        terminal.print(INFO, String(i + 1) + " ");
+#else
+        terminal.print(String(i + 1) + " ");
+#endif
         delay(1000);
       }
     } else {
-      terminal.println(ERROR,
-                       "Parameter " + String(count) + " is not between 1 and 60!"); // Error Output to the Terminal
+#ifdef TERMINAL_LOGGING
+      terminal.println(ERROR, "Parameter " + String(count) + " is not between 1 and 60!");
+#else
+      terminal.println("Parameter " + String(count) + " is not between 1 and 60!");
+#endif
     }
   } else
     terminal.invalidParameter();
   terminal.println();
-  terminal.println((passed) ? PASSED : FAILED,
-                   "Slow Count Complete"); // Indication to the Terminal that the command has passed or failed.
-  terminal.prompt();                       // Prompt the user for the next command
+#ifdef TERMINAL_LOGGING
+  terminal.println((passed) ? PASSED : FAILED, "Slow Count Complete");
+#else
+  terminal.println(passed ? "PASSED - Slow Count Complete" : "FAILED - Slow Count Complete");
+#endif
+  terminal.prompt(); // Prompt the user for the next command
 }
 
+#ifdef TERMINAL_BANNER
 // Custom Banner - Added to the start of the Terminal and Help Command
 void banner(OutputInterface& terminal) {
   terminal.println();
+#ifdef TERMINAL_LOGGING
   terminal.println(PROMPT, "Pico Example Program");
   terminal.println(INFO, "Build Date: " + String(__DATE__) + " Time: " + String(__TIME__));
   terminal.println();
@@ -72,41 +92,48 @@ void banner(OutputInterface& terminal) {
   terminal.print(INFO, "CPU Temperature: ");
   terminal.print(INFO, String((9.0 / 5.0 * analogReadTemp()) + 32.0, 0));
   terminal.println(INFO, "°F.");
+#else
+  terminal.println("Pico Example Program");
+  terminal.println("Build Date: " + String(__DATE__) + " Time: " + String(__TIME__));
+  terminal.println();
+  int used = rp2040.getUsedHeap();
+  int total = rp2040.getTotalHeap();
+  int percentage = (used * 100) / total;
+  terminal.println("Core is running at " + String(rp2040.f_cpu() / 1000000) + " Mhz");
+  terminal.println("RAM Memory Usage: " + String(used) + "/" + String(total) + " --> " + String(percentage) + "%");
+  terminal.println("CPU Temperature: " + String((9.0 / 5.0 * analogReadTemp()) + 32.0, 0) + "°F.");
+#endif
 }
+#endif
 
 void setup() {
-  Serial1.begin(115200);   // Setup your serial line
-  terminal.setup();        // Setup the Terminal
+  Serial1.begin(115200); // Setup your serial line
+  terminal.setup();      // Setup the Terminal
+#ifdef TERMINAL_COLORS
   terminal.setColor(true); // Output color to the Terminal
-  terminal.setPrompt("example://>");
+#endif
+  terminal.setPromptString("example://>");
+#ifdef TERMINAL_BANNER
   terminal.setBannerFunction(banner);
-  // Adds to standard commands to the terminal:
-  // "history" - Listing of the last 10 commands given to the terminal.
-  // "help" and "?" - Help, listing of all the commands added to the Terminal
+#endif
   addStandardTerminalCommands(terminal);
 
-  // Add Program Specific Commands
-  // reboot and slowCount defined above.
-
-  // addCmd parameters are as follows:
-  // 1st = String that is the command to be parsed and executed from the command line
-  // 2nd = String that is a listing of all parameters in this command, only listed in help
-  // 3rd = String that is a description of the command, only listed in help
-  // 4th = function to be called when command is received on the Stream.
   terminal.addCmd("reboot", "", "Restarts the Pico", reboot);
   terminal.addCmd("upload", "", "Restarts the Pico in Upload Mode", uploadPico);
   terminal.addCmd("slow", "[n]", "1 - 60 Seconds to Count.", slowCount);
 
-  // Print the banner for Startup - This banner can be overridden with "setBannerFunction"
-  // for a custom banner
+#ifdef TERMINAL_BANNER
   terminal.banner();
-  // Setup is complete - print a prompt for the user to get started.
+#endif
+#ifdef TERMINAL_LOGGING
   terminal.println(PASSED, "Setup Complete");
+#else
+  terminal.println("PASSED Setup Complete");
+#endif
   terminal.prompt();
 }
 
 void loop() {
   // Process the terminal
   terminal.loop();
-  delay(10);
 }

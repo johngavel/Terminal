@@ -1,18 +1,30 @@
-#ifndef __TERMINAL_DEBUG
-#define __TERMINAL_DEBUG
+#ifndef GAVEL_TERMINAL_DEBUG_H
+#define GAVEL_TERMINAL_DEBUG_H
 /*
  Debug.h - Singleton multicaster for TerminalLibrary::OutputInterface sinks
  - Header-only
- - Thread-safe (Arduino-friendly locking)
- - Non-owning sink pointers
+ - Thread/ISR-safe critical sections (saves/restores interrupt state; uses critical_section on RP2040/RP2350)
+ - Non-owning sink pointers: callers must call deregisterOutput() before destroying a sink
  - Compiles out to no-ops when TERMINAL_ENABLE_DEBUG is not defined
 */
-#include <Terminal.h> // OutputInterface, COLOR, PRINT_TYPES (optional), Arduino String
+#include "output_interface.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 
+#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+#include <pico/sync.h>
+#endif
+
+#ifndef GAVEL_TERMINAL_MAX_SINKS
+#ifdef TERMINAL_MAX_SINKS
+#define GAVEL_TERMINAL_MAX_SINKS TERMINAL_MAX_SINKS
+#else
+#define GAVEL_TERMINAL_MAX_SINKS 8
+#endif
+#endif
 #ifndef TERMINAL_MAX_SINKS
-#define TERMINAL_MAX_SINKS 8
+#define TERMINAL_MAX_SINKS GAVEL_TERMINAL_MAX_SINKS
 #endif
 
 namespace TerminalLibrary {
@@ -35,16 +47,28 @@ public:
   inline void registerOutput(OutputInterface*) {}
   inline void deregisterOutput(OutputInterface*) {}
   inline void print(const String&) {}
+  inline void print(const char*) {}
+  inline void print(const __FlashStringHelper*) {}
   inline void print(COLOR, const String&) {}
+  inline void print(COLOR, const char*) {}
+  inline void print(COLOR, const __FlashStringHelper*) {}
   inline void println() {}
   inline void println(const String&) {}
+  inline void println(const char*) {}
+  inline void println(const __FlashStringHelper*) {}
   inline void printf(const char*, ...) {}
   inline void printf(COLOR, const char*, ...) {}
 #ifdef TERMINAL_LOGGING
   inline void print(PRINT_TYPES, const String&) {}
+  inline void print(PRINT_TYPES, const char*) {}
+  inline void print(PRINT_TYPES, const __FlashStringHelper*) {}
   inline void print(PRINT_TYPES, const String&, const String&) {}
+  inline void print(PRINT_TYPES, const char*, const char*) {}
   inline void println(PRINT_TYPES, const String&) {}
+  inline void println(PRINT_TYPES, const char*) {}
+  inline void println(PRINT_TYPES, const __FlashStringHelper*) {}
   inline void println(PRINT_TYPES, const String&, const String&) {}
+  inline void println(PRINT_TYPES, const char*, const char*) {}
 #endif
 #ifdef TERMINAL_HEX_STRING
   inline void hexdump(unsigned char*, unsigned long) {}
@@ -113,7 +137,23 @@ public:
   // --------------------------------------------------------------------------
   // Plain printing
   // --------------------------------------------------------------------------
-  inline void print(const String& line) {
+  inline void print(const String& line) { print(line.c_str()); }
+
+  inline void print(const char* line) {
+    if (!line) return;
+    auto snap = snapshotSinks_();
+    for (size_t i = 0; i < snap.count; ++i) {
+      auto* w = snap.arr[i];
+#ifdef TERMINAL_LOGGING
+      if (w) w->print(TRACE, line);
+#else
+      if (w) w->print(line);
+#endif
+    }
+  }
+
+  inline void print(const __FlashStringHelper* line) {
+    if (!line) return;
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -126,7 +166,19 @@ public:
   }
 
   // Print with color to all sinks
-  inline void print(COLOR color, const String& line) {
+  inline void print(COLOR color, const String& line) { print(color, line.c_str()); }
+
+  inline void print(COLOR color, const char* line) {
+    if (!line) return;
+    auto snap = snapshotSinks_();
+    for (size_t i = 0; i < snap.count; ++i) {
+      auto* w = snap.arr[i];
+      if (w) w->print(color, line);
+    }
+  }
+
+  inline void print(COLOR color, const __FlashStringHelper* line) {
+    if (!line) return;
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -143,8 +195,26 @@ public:
     }
   }
 
-  // println(line) — supports both TERMINAL_LOGGING (no println(String)) and no-logging
-  inline void println(const String& line) {
+  // println(line) — supports both TERMINAL_LOGGING and no-logging
+  inline void println(const String& line) { println(line.c_str()); }
+
+  inline void println(const char* line) {
+    if (!line) return;
+    auto snap = snapshotSinks_();
+    for (size_t i = 0; i < snap.count; ++i) {
+      auto* w = snap.arr[i];
+      if (!w) continue;
+#ifdef TERMINAL_LOGGING
+      w->print(TRACE, line);
+      w->println();
+#else
+      w->println(line);
+#endif
+    }
+  }
+
+  inline void println(const __FlashStringHelper* line) {
+    if (!line) return;
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -171,13 +241,11 @@ public:
     int n = ::vsnprintf(small, sizeof(small), fmt, copy);
     va_end(copy);
     if (n >= 0 && (size_t) n < sizeof(small)) {
-      String s(small);
       va_end(args);
-      print(s);
+      print(small);
       return;
     }
     int needed = (n < 0) ? 256 : (n + 1);
-    // allocate only as much as needed, without <vector>
     char* buf = new char[(size_t) needed];
     if (!buf) {
       va_end(args);
@@ -185,9 +253,8 @@ public:
     }
     ::vsnprintf(buf, (size_t) needed, fmt, args);
     va_end(args);
-    String s(buf);
+    print(buf);
     delete[] buf;
-    print(s);
   }
 
   inline void printf(COLOR color, const char* fmt, ...) {
@@ -200,9 +267,8 @@ public:
     int n = ::vsnprintf(small, sizeof(small), fmt, copy);
     va_end(copy);
     if (n >= 0 && (size_t) n < sizeof(small)) {
-      String s(small);
       va_end(args);
-      print(color, s);
+      print(color, small);
       return;
     }
     int needed = (n < 0) ? 256 : (n + 1);
@@ -213,16 +279,23 @@ public:
     }
     ::vsnprintf(buf, (size_t) needed, fmt, args);
     va_end(args);
-    String s(buf);
+    print(color, buf);
     delete[] buf;
-    print(color, s);
   }
 
   // --------------------------------------------------------------------------
   // Optional pass-throughs per your interface toggles
   // --------------------------------------------------------------------------
 #ifdef TERMINAL_LOGGING
-  inline void print(PRINT_TYPES type, const String& line) {
+  inline void print(PRINT_TYPES type, const String& line) { print(type, line.c_str()); }
+  inline void print(PRINT_TYPES type, const char* line) {
+    auto snap = snapshotSinks_();
+    for (size_t i = 0; i < snap.count; ++i) {
+      auto* w = snap.arr[i];
+      if (w) w->print(type, line);
+    }
+  }
+  inline void print(PRINT_TYPES type, const __FlashStringHelper* line) {
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -230,13 +303,24 @@ public:
     }
   }
   inline void print(PRINT_TYPES type, const String& line, const String& line2) {
+    print(type, line.c_str(), line2.c_str());
+  }
+  inline void print(PRINT_TYPES type, const char* line, const char* line2) {
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
       if (w) w->print(type, line, line2);
     }
   }
-  inline void println(PRINT_TYPES type, const String& line) {
+  inline void println(PRINT_TYPES type, const String& line) { println(type, line.c_str()); }
+  inline void println(PRINT_TYPES type, const char* line) {
+    auto snap = snapshotSinks_();
+    for (size_t i = 0; i < snap.count; ++i) {
+      auto* w = snap.arr[i];
+      if (w) w->println(type, line);
+    }
+  }
+  inline void println(PRINT_TYPES type, const __FlashStringHelper* line) {
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -244,6 +328,9 @@ public:
     }
   }
   inline void println(PRINT_TYPES type, const String& line, const String& line2) {
+    println(type, line.c_str(), line2.c_str());
+  }
+  inline void println(PRINT_TYPES type, const char* line, const char* line2) {
     auto snap = snapshotSinks_();
     for (size_t i = 0; i < snap.count; ++i) {
       auto* w = snap.arr[i];
@@ -281,7 +368,12 @@ public:
   }
 
 private:
+#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+  Debug() { critical_section_init(&cs_); }
+  ~Debug() { critical_section_deinit(&cs_); }
+#else
   Debug() = default;
+#endif
 
   // ---- Locking primitives ----
 #if defined(TERMINAL_USE_SPINLOCK)
@@ -295,17 +387,37 @@ private:
     }
     ~LockGuard() { d_.spin_.clear(std::memory_order_release); }
   };
-#else
-  // Default: disable interrupts briefly for tiny critical sections
+#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+  // RP2040/RP2350: hardware spinlock + IRQ save/restore protects across both cores and ISRs.
+  critical_section_t cs_;
+  struct LockGuard {
+    Debug& d_;
+    explicit LockGuard(Debug& d) : d_(d) { critical_section_enter_blocking(&d_.cs_); }
+    ~LockGuard() { critical_section_exit(&d_.cs_); }
+  };
+#elif defined(ARDUINO_ARCH_AVR)
+  // AVR: single-core; save and restore SREG so nested critical sections preserve interrupt state.
+  struct LockGuard {
+    uint8_t sreg_;
+    explicit LockGuard(Debug&) : sreg_(SREG) { noInterrupts(); }
+    ~LockGuard() { SREG = sreg_; }
+  };
+#elif defined(ARDUINO)
+  // Generic Arduino fallback (single-core; does not protect across multiple cores).
   struct LockGuard {
     explicit LockGuard(Debug&) { noInterrupts(); }
     ~LockGuard() { interrupts(); }
+  };
+#else
+  // Host test environment: single-threaded.
+  struct LockGuard {
+    explicit LockGuard(Debug&) {}
   };
 #endif
 
   // Snapshot container for sinks (no STL).
   struct SinkSnapshot {
-    OutputInterface* arr[TERMINAL_MAX_SINKS];
+    OutputInterface* arr[GAVEL_TERMINAL_MAX_SINKS];
     size_t count;
   };
 
@@ -319,8 +431,8 @@ private:
   }
 
 private:
-  // Non-owning pointers; ensure deregister before sink destruction.
-  OutputInterface* sinks_[TERMINAL_MAX_SINKS]{};
+  // Non-owning pointers; ensure deregisterOutput() is called before sink destruction.
+  OutputInterface* sinks_[GAVEL_TERMINAL_MAX_SINKS]{};
   size_t sinks_count_{0};
 };
 #endif // TERMINAL_ENABLE_DEBUG
@@ -373,4 +485,4 @@ private:
 #endif
 
 } // namespace TerminalLibrary
-#endif // __TERMINAL_DEBUG
+#endif // GAVEL_TERMINAL_DEBUG_H

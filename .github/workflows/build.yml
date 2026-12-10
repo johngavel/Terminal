@@ -43,4 +43,54 @@ jobs:
           libraries: |
             - source-path: ./src
           sketch-paths: |
-            examples/ArduinoTerminal            
+            examples/ArduinoTerminal
+
+  feature-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: no-colors
+            flags: -DTERMINAL_NO_COLORS
+          - name: no-logging
+            flags: -DTERMINAL_NO_LOGGING
+          - name: no-history
+            flags: -DTERMINAL_NO_HISTORY
+          - name: no-diagnostics
+            flags: -DTERMINAL_NO_DIAGNOSTICS
+          - name: no-banner
+            flags: -DTERMINAL_NO_BANNER
+          - name: no-tab-no-editing
+            flags: -DTERMINAL_NO_TAB -DTERMINAL_NO_EDITING
+          - name: minimal
+            flags: -DTERMINAL_NO_COLORS -DTERMINAL_NO_LOGGING -DTERMINAL_NO_HISTORY -DTERMINAL_NO_DIAGNOSTICS -DTERMINAL_NO_BANNER -DTERMINAL_NO_TAB -DTERMINAL_NO_EDITING -DTERMINAL_NO_DEBUG -DTERMINAL_NO_HEX_STRING
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install AVR Core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+
+      - name: Compile (${{ matrix.name }})
+        run: |
+          arduino-cli compile --fqbn arduino:avr:mega --library ./src \
+            --build-property "compiler.cpp.extra_flags=${{ matrix.flags }}" \
+            examples/ArduinoTerminal
+
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run host unit tests (ASan/UBSan)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+            -I test -I src test/terminal_test.cpp \
+            src/terminal.cpp src/terminal_codes.cpp src/termcmd.cpp src/stdtermcmd.cpp \
+            src/utility/commandBuffer.cpp src/utility/queue.cpp \
+            -o /tmp/terminal_test
+          /tmp/terminal_test

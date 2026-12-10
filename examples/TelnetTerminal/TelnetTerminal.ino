@@ -36,34 +36,58 @@ Terminal terminal(&Serial);
 // Functions must be in the form of:
 // void functionName(OutputInterface* terminal)
 
+#ifdef TERMINAL_LOGGING
+#define TERM_LOG(t, type, msg) (t).println((type), (msg))
+#define TERM_LOG_INLINE(t, type, msg) (t).print((type), (msg))
+#else
+#define TERM_LOG(t, type, msg) (t).println((msg))
+#define TERM_LOG_INLINE(t, type, msg) (t).print((msg))
+#endif
+
 void wifiIFConfig(OutputInterface& terminal) {
   IPAddress ipAddress = WiFi.localIP();
   bool linked = WiFi.isConnected();
-  terminal.println(INFO, "Network: " + WiFi.SSID() + ((linked) ? " Connected" : " Unconnected"));
-  terminal.println(INFO, "  IP Address:  " + String(ipAddress[0]) + String(".") + String(ipAddress[1]) + String(".") +
-                             String(ipAddress[2]) + String(".") + String(ipAddress[3]));
+  TERM_LOG(terminal, INFO, "Network: " + WiFi.SSID() + ((linked) ? " Connected" : " Unconnected"));
+  terminal.println(
+#ifdef TERMINAL_LOGGING
+      INFO,
+#endif
+      "  IP Address:  " + String(ipAddress[0]) + "." + String(ipAddress[1]) + "." + String(ipAddress[2]) + "." +
+          String(ipAddress[3]));
   ipAddress = WiFi.subnetMask();
-  terminal.println(INFO, "  Subnet Mask: " + String(ipAddress[0]) + String(".") + String(ipAddress[1]) + String(".") +
-                             String(ipAddress[2]) + String(".") + String(ipAddress[3]));
+  terminal.println(
+#ifdef TERMINAL_LOGGING
+      INFO,
+#endif
+      "  Subnet Mask: " + String(ipAddress[0]) + "." + String(ipAddress[1]) + "." + String(ipAddress[2]) + "." +
+          String(ipAddress[3]));
   ipAddress = WiFi.gatewayIP();
-  terminal.println(INFO, "  Gateway:     " + String(ipAddress[0]) + String(".") + String(ipAddress[1]) + String(".") +
-                             String(ipAddress[2]) + String(".") + String(ipAddress[3]));
+  terminal.println(
+#ifdef TERMINAL_LOGGING
+      INFO,
+#endif
+      "  Gateway:     " + String(ipAddress[0]) + "." + String(ipAddress[1]) + "." + String(ipAddress[2]) + "." +
+          String(ipAddress[3]));
   ipAddress = WiFi.dnsIP();
-  terminal.println(INFO, "  DNS Server:  " + String(ipAddress[0]) + String(".") + String(ipAddress[1]) + String(".") +
-                             String(ipAddress[2]) + String(".") + String(ipAddress[3]));
+  terminal.println(
+#ifdef TERMINAL_LOGGING
+      INFO,
+#endif
+      "  DNS Server:  " + String(ipAddress[0]) + "." + String(ipAddress[1]) + "." + String(ipAddress[2]) + "." +
+          String(ipAddress[3]));
   terminal.prompt();
 }
 
 // Reboot the Arduino from the Terminal
 void reboot(OutputInterface& terminal) {
-  terminal.println(WARNING, "Pico Rebooting.....");
+  TERM_LOG(terminal, WARNING, "Pico Rebooting.....");
   delay(100);
   rp2040.reboot();
 }
 
 // Reboots the Pico into Upload Code Mode
 void uploadPico(OutputInterface& terminal) {
-  terminal.println(WARNING, "Rebooting in USB Mode....");
+  TERM_LOG(terminal, WARNING, "Rebooting in USB Mode....");
   delay(100);
   rp2040.rebootToBootloader();
 }
@@ -71,11 +95,11 @@ void uploadPico(OutputInterface& terminal) {
 // Exits the Telnet Session
 void exitTelnet(OutputInterface& terminal) {
   if (&terminal == &telnet) {
-    terminal.println(WARNING, "Closing Telnet Session....");
+    TERM_LOG(terminal, WARNING, "Closing Telnet Session....");
     delay(100);
     client.stop();
   } else {
-    terminal.println(ERROR, "Not Supported on this terminal.");
+    TERM_LOG(terminal, ERROR, "Not Supported on this terminal.");
     terminal.prompt();
   }
 }
@@ -98,104 +122,115 @@ static const char* encToString(uint8_t enc) {
 }
 
 void wifiScan(OutputInterface& terminal) {
-  terminal.println(INFO, "Beginning Scan.........");
+  TERM_LOG(terminal, INFO, "Beginning Scan.........");
   auto cnt = WiFi.scanNetworks();
   if (!cnt) {
-    terminal.println(INFO, "No Networks Found.");
+    TERM_LOG(terminal, INFO, "No Networks Found.");
   } else {
     char line[80];
-    sprintf(line, "Found %d networks\n", cnt);
-    terminal.println(INFO, line);
-    sprintf(line, "%32s %5s %17s %2s %4s", "SSID", "ENC", "BSSID        ", "CH", "RSSI");
-    terminal.println(INFO, line);
+    snprintf(line, sizeof(line), "Found %d networks\n", cnt);
+    TERM_LOG(terminal, INFO, line);
+    snprintf(line, sizeof(line), "%32s %5s %17s %2s %4s", "SSID", "ENC", "BSSID        ", "CH", "RSSI");
+    TERM_LOG(terminal, INFO, line);
     for (auto i = 0; i < cnt; i++) {
       uint8_t bssid[6];
       WiFi.BSSID(i, bssid);
-      sprintf(line, "%32s %5s %17s %2d %4ld", WiFi.SSID(i), encToString(WiFi.encryptionType(i)), macToString(bssid),
-              WiFi.channel(i), WiFi.RSSI(i));
-      terminal.println(INFO, line);
+      snprintf(line, sizeof(line), "%32s %5s %17s %2d %4ld", WiFi.SSID(i), encToString(WiFi.encryptionType(i)),
+               macToString(bssid), WiFi.channel(i), WiFi.RSSI(i));
+      TERM_LOG(terminal, INFO, line);
     }
   }
-  terminal.println(PASSED, "Scan Complete");
+  TERM_LOG(terminal, PASSED, "Scan Complete");
   terminal.prompt();
 }
 
 // Slow Count - Example Command added to the Terminal, Slowing count up from the parameter given in the command
 void slowCount(OutputInterface& terminal) {
   bool passed = false;
-  String value = terminal.readParameter(); // Read the Parameter from the command line
-  if (value != NULL) {
-    int count = value.toInt();
+  char* rawValue = terminal.readParameter(); // Read the Parameter from the command line
+  if (rawValue != nullptr) {
+    int count = String(rawValue).toInt();
     if ((count > 0) && (count <= 60)) {
       passed = true;
       for (int i = 0; i < count; i++) {
-        terminal.print(INFO, String(i + 1) + " "); // Output to the terminal
+        TERM_LOG_INLINE(terminal, INFO, String(i + 1) + " ");
         delay(1000);
       }
     } else {
-      terminal.println(ERROR,
-                       "Parameter " + String(count) + " is not between 1 and 60!"); // Error Output to the Terminal
+      TERM_LOG(terminal, ERROR, "Parameter " + String(count) + " is not between 1 and 60!");
     }
   } else
     terminal.invalidParameter();
   terminal.println();
-  terminal.println((passed) ? PASSED : FAILED,
-                   "Slow Count Complete"); // Indication to the Terminal that the command has passed or failed.
-  terminal.prompt();                       // Prompt the user for the next command
+#ifdef TERMINAL_LOGGING
+  terminal.println((passed) ? PASSED : FAILED, "Slow Count Complete");
+#else
+  terminal.println(passed ? "PASSED - Slow Count Complete" : "FAILED - Slow Count Complete");
+#endif
+  terminal.prompt(); // Prompt the user for the next command
 }
 /******* End Terminal Commands ***************/
 
+#ifdef TERMINAL_BANNER
 // Custom Banner - Added to the start of the Terminal and Help Command
 void banner(OutputInterface& terminal) {
   terminal.println();
-  terminal.println(PROMPT, "PicoW Telnet Example Program");
-  terminal.println(INFO, "Build Date: " + String(__DATE__) + " Time: " + String(__TIME__));
+  TERM_LOG(terminal, PROMPT, "PicoW Telnet Example Program");
+  TERM_LOG(terminal, INFO, "Build Date: " + String(__DATE__) + " Time: " + String(__TIME__));
   terminal.println();
-  terminal.print(INFO, "Core is running at ");
-  terminal.print(INFO, String(rp2040.f_cpu() / 1000000));
-  terminal.println(INFO, " Mhz");
+  TERM_LOG_INLINE(terminal, INFO, "Core is running at ");
+  TERM_LOG_INLINE(terminal, INFO, String(rp2040.f_cpu() / 1000000));
+  TERM_LOG(terminal, INFO, " Mhz");
   int used = rp2040.getUsedHeap();
   int total = rp2040.getTotalHeap();
   int percentage = (used * 100) / total;
-  terminal.print(INFO, "RAM Memory Usage: ");
-  terminal.print(INFO, String(used));
-  terminal.print(INFO, "/");
-  terminal.print(INFO, String(total));
-  terminal.print(INFO, " --> ");
-  terminal.print(INFO, String(percentage));
-  terminal.println(INFO, "%");
-  terminal.print(INFO, "CPU Temperature: ");
-  terminal.print(INFO, String((9.0 / 5.0 * analogReadTemp()) + 32.0, 0));
-  terminal.println(INFO, "°F.");
+  TERM_LOG_INLINE(terminal, INFO, "RAM Memory Usage: ");
+  TERM_LOG_INLINE(terminal, INFO, String(used));
+  TERM_LOG_INLINE(terminal, INFO, "/");
+  TERM_LOG_INLINE(terminal, INFO, String(total));
+  TERM_LOG_INLINE(terminal, INFO, " --> ");
+  TERM_LOG_INLINE(terminal, INFO, String(percentage));
+  TERM_LOG(terminal, INFO, "%");
+  TERM_LOG_INLINE(terminal, INFO, "CPU Temperature: ");
+  TERM_LOG_INLINE(terminal, INFO, String((9.0 / 5.0 * analogReadTemp()) + 32.0, 0));
+  TERM_LOG(terminal, INFO, "°F.");
 }
+#endif
 
 void setupSerialPort() {
   // Setup of the Serial Terminal
-  Serial.begin(115200);    // Setup your serial line
-  terminal.setup();        // Setup the Terminal
+  Serial.begin(115200); // Setup your serial line
+  terminal.setup();     // Setup the Terminal
+#ifdef TERMINAL_COLORS
   terminal.setColor(true); // Output color to the Terminal
-  terminal.setPrompt("example://>");
+#endif
+  terminal.setPromptString("example://>");
+#ifdef TERMINAL_BANNER
   terminal.setBannerFunction(banner);
   terminal.banner();
+#endif
 
   terminal.println();
-  terminal.println(INFO, "Connected to WiFi");
+  TERM_LOG(terminal, INFO, "Connected to WiFi");
   terminal.println();
-  terminal.println(INFO, "Connect to server at " + WiFi.localIP().toString() + ":" + String(port));
-  // Print the banner for Startup - This banner can be overridden with "setBannerFunction"
-  // for a custom banner
+  TERM_LOG(terminal, INFO, "Connect to server at " + WiFi.localIP().toString() + ":" + String(port));
+#ifdef TERMINAL_BANNER
   terminal.banner();
-  // Setup is complete - print a prompt for the user to get started.
-  terminal.println(PASSED, "Setup Complete");
+#endif
+  TERM_LOG(terminal, PASSED, "Setup Complete");
   terminal.prompt();
 }
 
 void setupTelnet() {
   // Setup the Telnet Terminal
   telnet.setup();
+#ifdef TERMINAL_COLORS
   telnet.setColor(true);
-  telnet.setPrompt("telnet://>");
+#endif
+  telnet.setPromptString("telnet://>");
+#ifdef TERMINAL_BANNER
   telnet.setBannerFunction(banner);
+#endif
   telnet.setEcho(true);
 }
 
@@ -206,26 +241,15 @@ void setup() {
   // Setup of the Wifi
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("PicoW2");
-  terminal.println(INFO, "Connecting to '" + String(ssid) + "' with '" + String(password) + "'");
+  TERM_LOG(terminal, INFO, "Connecting to '" + String(ssid) + "' with '" + String(password) + "'");
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
-    terminal.print(INFO, ".");
+    TERM_LOG_INLINE(terminal, INFO, ".");
     delay(100);
   }
   server.begin();
-  // Adds to standard commands to the terminal:
-  // "history" - Listing of the last 10 commands given to the terminal.
-  // "help" and "?" - Help, listing of all the commands added to the Terminal
   addStandardTerminalCommands(terminal);
 
-  // Add Program Specific Commands
-  // reboot and slowCount defined above.
-
-  // addCmd parameters are as follows:
-  // 1st = String that is the command to be parsed and executed from the command line
-  // 2nd = String that is a listing of all parameters in this command, only listed in help
-  // 3rd = String that is a description of the command, only listed in help
-  // 4th = function to be called when command is received on the Stream.
   terminal.addCmd("ifconfig", "", "IP Configuration", wifiIFConfig);
   terminal.addCmd("reboot", "", "Restarts the Pico", reboot);
   terminal.addCmd("upload", "", "Restarts the Pico in Upload Mode", uploadPico);
@@ -243,20 +267,19 @@ void loop() {
     if (client.connected()) {
       isTelnetConnected = true;
       telnet.setStream(&client);
-      telnet.println(INFO, "Starting Telnet Session.");
+      TERM_LOG(telnet, INFO, "Starting Telnet Session.");
+#ifdef TERMINAL_BANNER
       telnet.banner();
+#endif
       telnet.prompt();
-      client.flush();
     }
   } else {
     if (client.connected()) {
       telnet.loop();
-      client.flush();
     } else {
       isTelnetConnected = false;
     }
   }
 
   terminal.loop();
-  delay(10);
 }

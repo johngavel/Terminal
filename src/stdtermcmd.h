@@ -3,12 +3,12 @@
   Copyright (c) 2025 John J. Gavel.  All right reserved.
 */
 
-#ifndef __STANDARD_TERMINAL_COMMDANDS
-#define __STANDARD_TERMINAL_COMMDANDS
+#ifndef GAVEL_TERMINAL_STDTERMCMD_H
+#define GAVEL_TERMINAL_STDTERMCMD_H
 
 #include "features.h"
 #include "termcmd.h"
 namespace TerminalLibrary {
 void addStandardTerminalCommands(TerminalCommand* __termCmd);
 }
-#endif
+#endif // GAVEL_TERMINAL_STDTERMCMD_H

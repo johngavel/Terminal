@@ -3,8 +3,8 @@
   Copyright (c) 2025 John J. Gavel.  All right reserved.
 */
 
-#ifndef __QUEUE
-#define __QUEUE
+#ifndef GAVEL_TERMINAL_QUEUE_H
+#define GAVEL_TERMINAL_QUEUE_H
 namespace TerminalUtility {
 class Queue {
 public:
@@ -32,4 +32,4 @@ private:
 };
 } // namespace TerminalUtility
 
-#endif
+#endif // GAVEL_TERMINAL_QUEUE_H

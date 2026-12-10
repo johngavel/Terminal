@@ -4,8 +4,8 @@
   Copyright (c) 2025 John J. Gavel.  All right reserved.
 */
 
-#ifndef __TERMINAL
-#define __TERMINAL
+#ifndef GAVEL_TERMINAL_H
+#define GAVEL_TERMINAL_H
 
 #include "stdtermcmd.h"
 #include "terminal_debug.h"
@@ -15,4 +15,4 @@
 
 using namespace TerminalLibrary;
 
-#endif
+#endif // GAVEL_TERMINAL_H

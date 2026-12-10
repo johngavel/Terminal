@@ -5,20 +5,18 @@
 namespace TerminalUtility {
 CommandBuffer::CommandBuffer() {
   clearBuffer();
-  memset(blankLine, ' ', MAX_INPUT_LINE);
-  memset(tempLine, 0, MAX_INPUT_LINE);
-  blankLine[MAX_INPUT_LINE - 1] = 0;
 }
 
 void CommandBuffer::clearBuffer() {
-  memset(cmdBuffer, 0, MAX_INPUT_LINE);
+  memset(cmdBuffer, 0, GAVEL_TERMINAL_MAX_INPUT_LINE);
   cmdBufferIndex = 0;
 }
 
-void CommandBuffer::setCommand(char* command) {
+void CommandBuffer::setCommand(const char* command) {
   clearBuffer();
-  strncpy(cmdBuffer, command, MAX_INPUT_LINE - 1);
-  cmdBufferIndex = strnlen(cmdBuffer, MAX_INPUT_LINE);
+  if (command == nullptr) return;
+  strncpy(cmdBuffer, command, GAVEL_TERMINAL_MAX_INPUT_LINE - 1);
+  cmdBufferIndex = strnlen(cmdBuffer, GAVEL_TERMINAL_MAX_INPUT_LINE);
 }
 
 char* CommandBuffer::getCommand() {
@@ -30,30 +28,24 @@ unsigned long CommandBuffer::getCommandLength() {
 }
 
 bool CommandBuffer::addCharacter(char character) {
-  bool added = false;
-  if (cmdBufferIndex < MAX_INPUT_LINE - 1) {
-    memset(tempLine, 0, MAX_INPUT_LINE);
-    memcpy(tempLine, &cmdBuffer[cmdBufferIndex], MAX_INPUT_LINE - cmdBufferIndex);
-    cmdBuffer[cmdBufferIndex] = character;
-    memcpy(&cmdBuffer[cmdBufferIndex + 1], tempLine, MAX_INPUT_LINE - cmdBufferIndex);
-    cmdBuffer[MAX_INPUT_LINE - 1] = 0;
-    cmdBufferIndex++;
-    added = true;
-  }
-  return added;
+  unsigned long len = getCommandLength();
+  if (len >= MAX_INPUT_LINE - 1) { return false; }
+  if (cmdBufferIndex > len) { cmdBufferIndex = len; }
+  memmove(&cmdBuffer[cmdBufferIndex + 1], &cmdBuffer[cmdBufferIndex], len - cmdBufferIndex + 1);
+  cmdBuffer[cmdBufferIndex] = character;
+  cmdBuffer[MAX_INPUT_LINE - 1] = 0;
+  cmdBufferIndex++;
+  return true;
 }
 
 bool CommandBuffer::deleteCharacter() {
-  bool deleted = false;
-  if (cmdBufferIndex > 0) {
-    memset(tempLine, 0, MAX_INPUT_LINE);
-    memcpy(tempLine, &cmdBuffer[cmdBufferIndex], MAX_INPUT_LINE - cmdBufferIndex);
-    memcpy(&cmdBuffer[cmdBufferIndex - 1], tempLine, MAX_INPUT_LINE - cmdBufferIndex);
-    cmdBuffer[MAX_INPUT_LINE - 1] = 0;
-    cmdBufferIndex--;
-    deleted = true;
-  }
-  return deleted;
+  if (cmdBufferIndex == 0) { return false; }
+  unsigned long len = getCommandLength();
+  if (cmdBufferIndex > len) { cmdBufferIndex = len; }
+  memmove(&cmdBuffer[cmdBufferIndex - 1], &cmdBuffer[cmdBufferIndex], len - cmdBufferIndex + 1);
+  cmdBuffer[MAX_INPUT_LINE - 1] = 0;
+  cmdBufferIndex--;
+  return true;
 }
 
 bool CommandBuffer::backIndex() {

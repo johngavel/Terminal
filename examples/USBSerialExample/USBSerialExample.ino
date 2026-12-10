@@ -9,7 +9,11 @@ Terminal terminal(&Serial);
 
 // Simple Hello World Example Command
 void hello(OutputInterface& terminal) {
+#ifdef TERMINAL_LOGGING
   terminal.println(INFO, "Hello World!");
+#else
+  terminal.println("Hello World!");
+#endif
   terminal.prompt();
 }
 
@@ -18,12 +22,13 @@ void setup() {
   terminal.setup(); // Setup the Terminal
   addStandardTerminalCommands(terminal);
   terminal.addCmd("hello", "", "Prints Hello World!", hello);
+#ifdef TERMINAL_BANNER
   terminal.banner();
+#endif
   terminal.prompt();
 }
 
 void loop() {
   // Process the terminal
   terminal.loop();
-  delay(10);
 }

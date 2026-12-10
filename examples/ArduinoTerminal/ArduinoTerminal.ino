@@ -103,5 +103,4 @@ void setup() {
 void loop() {
   // Process the terminal
   terminal.loop();
-  delay(10);
 }

@@ -30,18 +30,18 @@ Queue::~Queue() {
   if (allocatedMemory) free(memory);
 }
 
-inline bool Queue::full() {
+bool Queue::full() {
   return (size() == capacity);
 }
 
-inline bool Queue::empty() {
+bool Queue::empty() {
   return (size() == 0);
 }
 
 bool Queue::push(void* element) {
+  if (memory == nullptr || capacity == 0 || element == nullptr) { return false; }
   if (!full()) {
-    backIndex++;
-    backIndex = backIndex % capacity;
+    backIndex = (backIndex + 1) % capacity;
     countOfElements++;
     memcpy(&memory[backIndex * sizeOfElement], element, sizeOfElement);
     return true;
@@ -88,8 +88,8 @@ unsigned long Queue::size() {
 
 void Queue::clear() {
   frontIndex = 0;
-  backIndex = capacity - 1;
+  backIndex = (capacity > 0) ? (capacity - 1) : 0;
   countOfElements = 0;
-  if (memory != nullptr) memset(memory, 0, capacity * sizeOfElement);
+  if (memory != nullptr && capacity > 0 && sizeOfElement > 0) memset(memory, 0, capacity * sizeOfElement);
 }
 } // namespace TerminalUtility
