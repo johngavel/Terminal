@@ -6,7 +6,7 @@
 #ifndef GAVEL_TERMINAL_OUTPUT_INTERFACE_H
 #define GAVEL_TERMINAL_OUTPUT_INTERFACE_H
 
-#include "features.h"
+#include "terminal_features.h"
 #include "utility/queue.h"
 
 #include <Arduino.h>

@@ -83,7 +83,8 @@ static void testCommandBuffer() {
   assert(cb.getCommandLength() == MAX_INPUT_LINE - 2);
   assert(cb.addCharacter('z'));
   assert(cb.getCommandLength() == MAX_INPUT_LINE - 1);
-  assert(cb.getCommand()[MAX_INPUT_LINE - 2] == 'z');
+  assert(cb.getCommand()[MAX_INPUT_LINE - 3] == 'z');
+  assert(cb.getCommand()[MAX_INPUT_LINE - 2] == 'a');
 }
 
 static void testQueue() {

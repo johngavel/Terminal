@@ -6,9 +6,9 @@
 #ifndef GAVEL_TERMINAL_CLASS_H
 #define GAVEL_TERMINAL_CLASS_H
 
-#include "features.h"
 #include "output_interface.h"
 #include "termcmd.h"
+#include "terminal_features.h"
 #include "utility/commandBuffer.h"
 #include "utility/queue.h"
 
@@ -79,20 +79,18 @@ public:
 #endif
 #ifdef TERMINAL_LOGGING
   void printHeader(PRINT_TYPES type);
+  using OutputInterface::print;
+  using OutputInterface::println;
   void print(PRINT_TYPES type, const String& line) override;
   void print(PRINT_TYPES type, const char* line) override;
   void print(PRINT_TYPES type, const __FlashStringHelper* line) override;
   void print(PRINT_TYPES type, const String& line, const String& line2) override;
   void print(PRINT_TYPES type, const char* line, const char* line2) override;
-  inline void print(PRINT_TYPES type, const char* line, const String& line2) { print(type, line, line2.c_str()); };
-  inline void print(PRINT_TYPES type, const String& line, const char* line2) { print(type, line.c_str(), line2); };
   void println(PRINT_TYPES type, const String& line) override;
   void println(PRINT_TYPES type, const char* line) override;
   void println(PRINT_TYPES type, const __FlashStringHelper* line) override;
   void println(PRINT_TYPES type, const String& line, const String& line2) override;
   void println(PRINT_TYPES type, const char* line, const char* line2) override;
-  inline void println(PRINT_TYPES type, const char* line, const String& line2) { println(type, line, line2.c_str()); };
-  inline void println(PRINT_TYPES type, const String& line, const char* line2) { println(type, line.c_str(), line2); };
   inline void print(const String& line) override { print(INFO, line); };
   inline void print(const char* line) override { print(INFO, line); };
   inline void print(const __FlashStringHelper* line) override { print(INFO, line); };

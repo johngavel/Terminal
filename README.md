@@ -39,7 +39,7 @@ Written by John J. Gavel
     * Updated `Debug::LockGuard` to use `critical_section_t` on RP2040/RP2350 and `SREG` save/restore on AVR.
     * Prefixed public macros/guards (`GAVEL_TERMINAL_*`), replaced `TERM_CMD` with `defaultTerminalCommand()` (keeping compatibility alias), and added `setPrompt(const char*) = delete`.
   * Feature Guards, Examples, Tests & CI
-    * Fixed `stty` color guards, `bannerCommand()` feature guards, and `getLastBuffer()` history guards; added `-DTERMINAL_NO_*` switches in `features.h`.
+    * Fixed `stty` color guards, `bannerCommand()` feature guards, and `getLastBuffer()` history guards; added `-DTERMINAL_NO_*` switches in `terminal_features.h`.
     * Updated examples (`setPromptString()` and feature guards), updated `README.md`, added host unit tests in `test/terminal_test.cpp`, and expanded `.github/workflows/build.yml` with a feature matrix and ASan/UBSan test job.
 * 1.0.14 - Updated Version Numbers
   * latchdevel - pull requests

@@ -6,8 +6,8 @@
 #ifndef GAVEL_TERMINAL_STDTERMCMD_H
 #define GAVEL_TERMINAL_STDTERMCMD_H
 
-#include "features.h"
 #include "termcmd.h"
+#include "terminal_features.h"
 namespace TerminalLibrary {
 void addStandardTerminalCommands(TerminalCommand* __termCmd);
 }

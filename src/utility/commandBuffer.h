@@ -1,7 +1,7 @@
 #ifndef GAVEL_TERMINAL_COMMAND_BUFFER_H
 #define GAVEL_TERMINAL_COMMAND_BUFFER_H
 
-#include "../features.h"
+#include "../terminal_features.h"
 
 namespace TerminalUtility {
 class CommandBuffer {

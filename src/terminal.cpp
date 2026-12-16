@@ -528,6 +528,7 @@ ReadLineReturn Terminal::readline() {
     inputStream->readBytes(&readChar[1], 2);
 
     bool isArrowPrefix = (readChar[1] == '[' || readChar[1] == 'O');
+    (void) isArrowPrefix;
 #ifdef TERMINAL_STANDARD_COMMANDS_TERMINAL_HISTORY
     if (isArrowPrefix && readChar[2] == VT100_UP_ARROW[2]) {
       upArrow();

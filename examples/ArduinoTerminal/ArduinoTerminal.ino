@@ -6,7 +6,8 @@
   Sketch uses 17172 bytes (53%) of program storage space. Maximum is 32256 bytes.
   Global variables use 1635 bytes (79%) of dynamic memory, leaving 413 bytes for local variables. Maximum is 2048 bytes.
 
-  I however recommend turning off all of the features and decreasing the buffer sizes located in the features.h file
+  I however recommend turning off all of the features and decreasing the buffer sizes located in the terminal_features.h
+  file
 */
 #include <Terminal.h>
 

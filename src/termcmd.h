@@ -7,8 +7,8 @@
 #ifndef GAVEL_TERMINAL_COMMAND_H
 #define GAVEL_TERMINAL_COMMAND_H
 
-#include "features.h"
 #include "output_interface.h"
+#include "terminal_features.h"
 
 #include <Arduino.h>
 #include <stdint.h>

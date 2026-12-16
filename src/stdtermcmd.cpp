@@ -145,7 +145,7 @@ void history(OutputInterface* terminal) {
     terminal->prompt();
     return;
   }
-  char numBuf[16];
+  char numBuf[32];
 #ifdef TERMINAL_LOGGING
   terminal->println(INFO, "Command History");
   for (unsigned long i = 0; i < buf->size(); i++) {
