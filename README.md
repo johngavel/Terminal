@@ -17,7 +17,7 @@ The default tokenizer for commands is a space (' '). This is configurable via th
 
 Some simple commands that I have implemented, include rebooting the device, setting the device to Upload Mode (For the Raspberry Pi Pico, type in the command and you don't have to push any buttons or reset the device), simple status commands of the code in progress. You can read parameters for the command line for turning on and off gpio lines.
 
-Please see the Telnet Example for how to setup a Telent "like" session using this Terminal.
+Please see the Telnet Example for how to setup a Telnet "like" session using this Terminal.
 
 If you have any ideas, suggestions, or problems; please let me know in the Discussions page!
 
@@ -29,18 +29,18 @@ Written by John J. Gavel
     * Added fast-path character echo and end-of-line `"\b \b"` backspace handling in `readline()`, BEL (`'\a'`) feedback on a full 79-character input line, and single-sequence `\x1B[2K\r` / `\x1B[<n>D` line redraws.
     * Added SS3 (`ESC O`) arrow sequence support alongside CSI (`ESC [`), and fixed incomplete `ESC` sequences so they no longer delete the previous character.
   * Memory, Lifetime & String Optimization
-    * Added `const String&`, `const char*`, and `F()`/`__FlashStringHelper*` overloads on `OutputInterface`, `Terminal`, and `Debug`, cached the formatted prompt, and switched single-character output to `write()`.
+    * Added `const String&`, `const char*`, and `F()`/`__FlashStringHelper*` overloads on `OutputInterface`, `Terminal`, and `Debug`, cached the formatted prompt, reduced temporary `String` allocations in `tab()`, and switched single-character output to `write()`.
     * Removed `static` non-reentrant state from `hexdump()` and replaced `new`-allocated `lastBuffer` with value ownership, virtual destructor on `OutputInterface`, and deleted copy operations on `Terminal`.
     * Eliminated `void*` function-pointer casts in `TerminalCommand` and `bannerFunction`, removed `static_cast<Terminal*>` downcasts in `stdtermcmd.cpp`, and guarded `lastCmd()` against empty history.
-    * Fixed one-byte overflow in `CommandBuffer::addCharacter()` and `Queue` zero-capacity edge cases.
+    * Fixed one-byte overflow in `CommandBuffer::addCharacter()`, `Queue` zero-capacity edge cases, `help()` separator formatting, and missing `nullptr` guards in `stdtermcmd.cpp`.
   * Parsing, Commands & Privacy
     * Added structured in-place parameter parsing (`readParameter()` and `parseArguments()`) supporting quotes, backslash escapes, empty quoted strings `""`, and whitespace-only line rejection.
     * Added bounds checks, distinct `AddCmdStatus` error codes (`CMD_ERR_INVALID`, `CMD_ERR_DUPLICATE`, `CMD_ERR_FULL`), `removeCmd()`, `updateCmd()`, and `recordHistory` / `setRecordHistory()` to exclude sensitive commands from history.
     * Updated `Debug::LockGuard` to use `critical_section_t` on RP2040/RP2350 and `SREG` save/restore on AVR.
-    * Prefixed public macros/guards (`GAVEL_TERMINAL_*`), replaced `TERM_CMD` with `defaultTerminalCommand()` (keeping compatibility alias), and added `setPrompt(const char*) = delete`.
+    * Prefixed public macros/guards (`GAVEL_TERMINAL_*`), added `OutputInterface::getTerminalCommand()` and `const char*` setter overloads (`setPromptString()`, `setTokenizer()`, `setTerminalName()`), replaced `TERM_CMD` with `defaultTerminalCommand()` (keeping compatibility alias), and added `setPrompt(const char*) = delete`.
   * Feature Guards, Examples, Tests & CI
-    * Fixed `stty` color guards, `bannerCommand()` feature guards, and `getLastBuffer()` history guards; added `-DTERMINAL_NO_*` switches in `terminal_features.h`.
-    * Updated examples (`setPromptString()` and feature guards), updated `README.md`, added host unit tests in `test/terminal_test.cpp`, and expanded `.github/workflows/build.yml` with a feature matrix and ASan/UBSan test job.
+    * Renamed `src/features.h` to `src/terminal_features.h`, fixed `stty` color guards, `bannerCommand()` feature guards, and `getLastBuffer()` history guards, and added `-DTERMINAL_NO_*` switches.
+    * Updated examples (`setPromptString()` and feature guards), updated `README.md` and `license.txt` (2026), added host unit tests in `test/terminal_test.cpp`, and expanded `.github/workflows/build.yml` with a feature matrix and ASan/UBSan test job.
 * 1.0.14 - Updated Version Numbers
   * latchdevel - pull requests
     * Merge pull request #22 from latchdevel - Resolve PicoOTA static assertion build failure
@@ -97,7 +97,7 @@ Written by John J. Gavel
 * 1.0.0 - Initial Revision
 ## Future Work
 - [X] Tokenizer is fixed – only splits on spaces; no quotes/escaped args.
-- [ ] Global singleton (TERM_CMD) – simplifies API but reduces modularity. This will require code changes when fixed.
+- [X] Global singleton (TERM_CMD) – simplifies API but reduces modularity. This will require code changes when fixed.
 - [ ] Minimal error handling – bad input mostly ignored.
 - [X] No namespaces – commands live in a flat registry; collisions possible.
 - [X] Memory footprint – holds command history; not tuned for very low-RAM MCUs. Add the ability to turn off Terminal Features via #defines
@@ -114,19 +114,24 @@ I have set this example up on a Raspberry Pi Pico and set the USB to connect to 
 // Actual Terminal Initialized with the Serial Stream
 Terminal terminal(&Serial);
 
-
 // Simple Hello World Example Command
-void hello(OutputInterface* terminal) {
-  terminal->println(INFO, "Hello World!");
-  terminal->prompt();
+void hello(OutputInterface& terminal) {
+#ifdef TERMINAL_LOGGING
+  terminal.println(INFO, "Hello World!");
+#else
+  terminal.println("Hello World!");
+#endif
+  terminal.prompt();
 }
 
 void setup() {
-  Serial.begin(); // Setup your serial line
+  Serial.begin();   // Setup your serial line
   terminal.setup(); // Setup the Terminal
-  addStandardTerminalCommands(TERM_CMD); 
-  TERM_CMD->addCmd("hello", "", "Prints Hello World!", hello);
+  addStandardTerminalCommands(terminal);
+  terminal.addCmd("hello", "", "Prints Hello World!", hello);
+#ifdef TERMINAL_BANNER
   terminal.banner();
+#endif
   terminal.prompt();
 }
 
@@ -205,13 +210,15 @@ Since the Terminal Class is processing and parsing all of the Inputs, these func
 Returns `>= 0` (slot index) on success, `CMD_ERR_INVALID` (`-1`), `CMD_ERR_DUPLICATE` (`-2`), or `CMD_ERR_FULL` (`-3`). Commands can also be updated (`updateCmd`), removed (`removeCmd`), or marked non-recordable (`setRecordHistory`).
 
 ## Standard Commands
-Two commands are already available to the you. A "help"/"?" and "history" commands. These can be added to your code by calling:
-* addStandardTerminalCommands(TERM_CMD)
-  * Help - This can be accessed by typing "help" or "?" at the command line. This will print out to the user a formatted listing of all commands available. These commands will described when you added them to the TerminalCommand class.
-  * History - This can be accessed by typing "history" at the command line. This will print out to the user the last ten commands entered on this terminal.
-  * Clear Screen - This can be accessed by typing "clear" at the command line. This will print out escape commands that will clear the terminal screen.
-  * Reset Terminal - This can be accessed by typing "reset" at the command line. This will clear the screen and delete the command history.
-  * Enable/Disable Terminal Echo - This can be accessed by type "stty echo" or "stty -echo" at the command line. This will enable or disable the echo of commands sent to this terminal.
+Several standard commands are already available to you and can be registered by calling:
+* `addStandardTerminalCommands(terminal)` (or `addStandardTerminalCommands(defaultTerminalCommand())`)
+  * Help - Accessed by typing `"help"` or `"?"`. Prints a formatted listing of all registered commands and their descriptions.
+  * Banner - Accessed by typing `"banner"`. Prints the configured terminal banner.
+  * History - Accessed by typing `"history"`. Prints the recent commands entered on this terminal.
+  * Clear Screen - Accessed by typing `"clear"`. Sends escape commands to clear the terminal screen.
+  * Reset Terminal - Accessed by typing `"reset"`. Clears the screen and deletes the command history.
+  * Terminal Settings - Accessed by typing `"stty"` with `echo|-echo|color|-color|prompt|-prompt`. Enables or disables echo, color, or prompt output for the terminal.
+  * Diagnostics - Accessed by typing `"diag"`. Prints memory diagnostics for the Terminal library.
 
 ## Writing your own Commands
 I have provided in the examples some basic commands.
@@ -223,7 +230,7 @@ The format of the function shall be: void functionName(OutputInterface* terminal
 * terminal - This a pointer back to the Terminal that called your function, use this terminal to execute and respond back to the user.
   
 ### Simple Command Example
-This is a simple command that will will do a digital read on GPIO Pin 3. I have already pre-supposed that you have setup this Pin 3 as a digital input.
+This is a simple command that will do a digital read on GPIO Pin 3. I have already pre-supposed that you have setup this Pin 3 as a digital input.
 ```
 void readPin3(OutputInterface* terminal) {
   int val = digitalRead(3);
@@ -250,9 +257,9 @@ This is a simple command that takes one parameter.
 ```
 void slowCount(OutputInterface* terminal) {
   bool passed = false;
-  String value = terminal->readParameter();  // Read the Parameter from the command line
-  if (value != NULL) {
-    int count = value.toInt();
+  char* value = terminal->readParameter();  // Read the Parameter from the command line
+  if (value != nullptr) {
+    int count = String(value).toInt();
     if ((count > 0) && (count <= 60)) {
       passed = true;
       for (int i = 0; i < count; i++) {
@@ -286,20 +293,20 @@ program:/> slow 120
 program:/>
 ```
 ```
-promgram:/> slow
+program:/> slow
 
 [  ERROR ] Unrecognized parameter: [n]:
 slow
 Enter '?' or 'help' for a list of commands.
 
 [ FAILED ] Slow Count Complete
-promgram:/>
+program:/>
 ```
 ## Sample Commands
 ### Arduino Reboot Command
 Reboot the Arduino Device from the Command Line
 ```
-// Reboot the Adruino from the Terminal
+// Reboot the Arduino from the Terminal
 void(* resetFunc) (void) = 0;//declare reset function at address 0
 void reboot(OutputInterface* terminal) {
   terminal->println(WARNING, "Arduino Uno Rebooting.....");
@@ -310,7 +317,7 @@ void reboot(OutputInterface* terminal) {
 ### Raspberry Pi Pico Reboot Command
 Reboot the Raspberry Pico from the Command Line
 ```
-// Reboot the Adruino from the Terminal
+// Reboot the Arduino from the Terminal
 void reboot(OutputInterface* terminal) {
   terminal->println(WARNING, "Pico Rebooting.....");
   delay(100);
